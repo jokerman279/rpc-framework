@@ -5,8 +5,7 @@
 #include <unordered_map>
 #include <cstdio>
 using namespace std;
-
-queue<int> task_fd;
+queue<Task> task_queue;
 
 struct node_pthread{
 	int thread_no;
@@ -26,21 +25,19 @@ int is_busy = 0;
 unordered_map<pthread_t, node_pthread> thread_info;
 unordered_map<pthread_t, int> need_destory;
 
-handler_fn (*get_method)(int);
 
 
 void* func(void* args);
 void thread_create();
 void* thread_cont(void* arg);
 void node_pthread_init(pthread_t pid);
-void* thread_wait(void *arg);
-void thread_start(handler_fn (*p_get_method)(int));
 void reactor_start();
-void pool_submit(int fd);
+void thread_create();
 
-void thread_start(handler_fn (*p_get_method)(int)){
-	get_method=p_get_method;
-	thread_create();
+void thread_start(){
+    pthread_mutex_init(&mutex, nullptr);
+    pthread_cond_init(&have_task, nullptr);
+    thread_create();
 }
 
 void* func(void* args){
@@ -56,7 +53,7 @@ void* func(void* args){
 			pthread_mutex_unlock(&mutex);
 			pthread_exit(NULL);
 		}
-		while(!t->is_free&&task_fd.empty()){
+		while(task_queue.empty()){
 
 			if(need_destory[self]==1){
 				need_destory[self]=0;
@@ -66,21 +63,13 @@ void* func(void* args){
 			}
 			pthread_cond_wait(&have_task,&mutex);
 		}
+		thread_info[self].is_free = 1;
 		is_busy++;
-		t->is_free=1;
-		if(task_fd.empty()){
-			t->is_free=0;
-			is_busy--;
-			pthread_mutex_unlock(&mutex);
-			continue;
-		}
-		int get_fd=task_fd.front();
-		task_fd.pop();
+		Task job=move(task_queue.front());
+		task_queue.pop();
 		pthread_mutex_unlock(&mutex);
 
-
-		thread_info[self].process=get_method(get_fd);
-		thread_info[self].process(get_fd);
+		job();
 
 		pthread_mutex_lock(&mutex);
 		thread_info[self].is_free = 0;
@@ -90,8 +79,6 @@ void* func(void* args){
 	}
 }
 void thread_create(){
-	pthread_cond_init(&have_task,NULL);
-	mutex=PTHREAD_MUTEX_INITIALIZER;
 	for(int i=0;i<20;i++){
 		pthread_t pid;
 		pthread_create(&pid,NULL,func,NULL);
@@ -104,21 +91,12 @@ void reactor_start() {
     pthread_t pid,wait_pid;
 	pthread_create(&pid,NULL,thread_cont,NULL);
 	thread_protect=pid;
-    pthread_create(&wait_pid, NULL, thread_wait, NULL);
 }
 
-void* thread_wait(void* arg){
-	pthread_t self=pthread_self();
-	thread_info[self].process=get_method(WAIT_THING);
-	while(1){
-		thread_info[self].process(0);
-		pthread_cond_signal(&have_task);
-	}
-}
-void pool_submit(int fd){
+void pool_submit(Task task){
 	pthread_mutex_lock(&mutex);
-	task_fd.push(fd);
-	printf("[pool_submit] fd=%d, queue size=%zu\n", fd, task_fd.size());
+	task_queue.push(move(task));
+	//printf("[pool_submit] fd=%d, queue size=%zu\n", fd, task_queue.size());
 	pthread_cond_signal(&have_task);
 	pthread_mutex_unlock(&mutex);
 }
@@ -154,7 +132,7 @@ void* thread_cont(void* arg){
 			}
 			pthread_cond_broadcast(&have_task);
 		}
-		if(task_fd.size()>is_live){
+		if(task_queue.size()>is_live){
 			int jia=is_live;
 			pthread_t pid;
 			for(int i=0;i<jia;i++){

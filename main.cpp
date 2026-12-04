@@ -18,6 +18,8 @@ int main(){
 	if(lfd==-1){
 		sys_error("socker error");
 	}
+	int opt=1;
+	setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
 	ser_addr.sin_family=AF_INET;
 	ser_addr.sin_port=htons(8080);
@@ -42,7 +44,7 @@ int main(){
 	struct timeval t;
 	t.tv_sec=-1;
 	int epollfd=epoll_create(1024);
-	thread_start(post_node_method);
+	thread_start();
 	service_start(epollfd,lfd,1024,t);
 	reactor_start();
 	while(1){

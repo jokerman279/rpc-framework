@@ -34,9 +34,7 @@ void chuli_read(int offest);
 void chuli_send(int offest);
 void chuli_conf(int offest);
 void service_start(int p_epollfd,int p_lfd,int p_ep_size,struct timeval timer);
-
-
-handler_fn post_node_method(int offest);
+void* reactor_loop(void* arg);
 
 
 void service_start(int p_epollfd,int p_lfd,int p_ep_size,struct timeval timer){
@@ -48,6 +46,8 @@ void service_start(int p_epollfd,int p_lfd,int p_ep_size,struct timeval timer){
 	ev.events=EPOLLIN|EPOLLONESHOT;
 	ev.data.ptr=&handler[lfd];
 	epoll_ctl(epollfd,EPOLL_CTL_ADD,lfd,&ev);
+	pthread_t reactor_tid;
+    pthread_create(&reactor_tid, nullptr, reactor_loop, nullptr);
 	//if(timer.tv_sec==-1){
 	//	while(1){
 	//		pause();
@@ -65,15 +65,6 @@ void service_start(int p_epollfd,int p_lfd,int p_ep_size,struct timeval timer){
 
 } 
 
-handler_fn post_node_method(int offest){
-	if(offest==lfd){
-		return lianjie;
-	}else if(offest==WAIT_THING){
-		return chuli_conf;
-	}else{
-		return handler[offest].method;
-	}
-}
 
 void init_add(int fd,void (*method)(int)){
 	handler[fd].method=method;
@@ -101,13 +92,27 @@ void lianjie(int offest){
     ev.data.ptr = a;
     epoll_ctl(epollfd, EPOLL_CTL_MOD, a->fd, &ev);
 }
-void chuli_conf(int offest){
-	int n=epoll_wait(epollfd,event,ep_size,-1);
-	for(int i=0;i<n;i++){
-		node *p=(node *)event[i].data.ptr;
-		pool_submit(p->fd);
-	}
+
+void* reactor_loop(void* arg){
+    (void)arg;
+    while(1){
+        int n=epoll_wait(epollfd,event,ep_size,-1);
+        for(int i=0;i<n;i++){
+            node *p=(node *)event[i].data.ptr;
+			if(p->fd == lfd){
+                lianjie(p->fd);
+                continue;
+            }
+            int fd = p->fd;
+            auto method = p->method;
+            pool_submit([fd, method](){
+                method(fd);
+            });
+        }
+    }
+    return nullptr;
 }
+
 void chuli_read(int offest){
 	struct node* a=&handler[offest];
 	char buff[1024];
