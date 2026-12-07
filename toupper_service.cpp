@@ -13,10 +13,10 @@
 #include <sys/epoll.h>
 using namespace std;
 int maxfd=4;
-int client[1024];
+int client[65535];
 int maxsize=4;
 struct sockaddr_in ser_addr,acc_addr;
-struct epoll_event event[1024];
+struct epoll_event event[65535];
 socklen_t acc_len;
 int lfd,epollfd,ep_size;
 
@@ -25,7 +25,7 @@ struct node{
 	char* ring_buff;
 	int len;
 	void (*method)(int);
-}handler[1024];
+}handler[65535];
 
 
 void init_add(int fd,void (*method)(int));

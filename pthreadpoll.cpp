@@ -132,8 +132,13 @@ void* thread_cont(void* arg){
 			}
 			pthread_cond_broadcast(&have_task);
 		}
-		if(task_queue.size()>is_live){
-			int jia=is_live;
+		if(task_queue.size()>is_live-is_busy){
+			int jia;
+			if(is_live*2>max_count){
+				jia=max_count-is_live;
+			}else{
+				jia=is_live;
+			}
 			pthread_t pid;
 			for(int i=0;i<jia;i++){
 				pthread_create(&pid,NULL,func,NULL);
